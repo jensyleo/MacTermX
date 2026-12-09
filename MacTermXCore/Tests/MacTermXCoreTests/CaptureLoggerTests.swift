@@ -18,6 +18,27 @@ struct CaptureLoggerTests {
         #expect(try Data(contentsOf: url) == Data("hello world".utf8))
     }
 
+    @Test("timestamped text prefixes each line once, even when a line spans two reads")
+    func timestampedLines() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let logger = CaptureLogger()
+        try logger.start(to: url, format: .plainTextTimestamped)
+        let t = Date(timeIntervalSince1970: 0)
+        // "ab" and "cd\nef\n" split one line across two reads.
+        logger.append(Data("ab".utf8), timestamp: t)
+        logger.append(Data("cd\nef\n".utf8), timestamp: t)
+        logger.stop()
+
+        let text = try String(contentsOf: url, encoding: .utf8)
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        #expect(lines.count == 3)
+        #expect(lines[0].hasPrefix("[") && lines[0].hasSuffix("] abcd"))
+        #expect(lines[1].hasSuffix("] ef"))
+        #expect(lines[0].components(separatedBy: "[").count == 2)
+    }
+
     @Test("isActive reflects start/stop")
     func isActiveState() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")

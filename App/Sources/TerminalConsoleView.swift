@@ -16,9 +16,11 @@ struct TerminalConsoleView: View {
     @StateObject private var macrosViewModel: MacrosViewModel
     @State private var showingMacros = false
     @State private var pendingDangerousMacro: MacroCommand?
-    @State private var searchQuery = ""
-    @State private var showingSearch = false
     @State private var pendingMultilineSend: String?
+    @State private var showingFind = false
+    @State private var findText = ""
+    @State private var showingScript = false
+    @State private var scriptText = ""
     @AppStorage(AppPreferencesKeys.consoleTheme) private var consoleThemeRaw = ConsoleTheme.classicGreen.rawValue
     private var consoleTheme: ConsoleTheme { ConsoleTheme(rawValue: consoleThemeRaw) ?? .classicGreen }
 
@@ -41,45 +43,56 @@ struct TerminalConsoleView: View {
 
             HStack {
                 Picker("View", selection: $viewMode) {
-                    Text("Text").tag(ConsoleViewMode.text)
+                    Text("Terminal").tag(ConsoleViewMode.text)
                     Text("Hex").tag(ConsoleViewMode.hex)
                 }
                 .pickerStyle(.segmented)
-                Toggle("Pause", systemImage: viewModel.isPaused ? "play.fill" : "pause.fill", isOn: Binding(
-                    get: { viewModel.isPaused },
-                    set: { viewModel.setPaused($0) }
-                ))
-                .toggleStyle(.button)
-                .labelsHidden()
-                .help(viewModel.isPaused ? "Resume live updates" : "Pause the display without stopping reception")
-                Button("Find", systemImage: "magnifyingglass") { showingSearch.toggle() }
-                    .labelsHidden()
             }
             .padding(8)
 
-            if showingSearch {
+            if let alert = viewModel.alertMessage {
                 HStack {
-                    TextField("Search buffer…", text: $searchQuery)
-                        .textFieldStyle(.roundedBorder)
-                    if !searchQuery.isEmpty {
-                        Text("\(matchCount) match\(matchCount == 1 ? "" : "es")")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                    Label(alert, systemImage: "bell.badge.fill")
+                    Spacer()
+                    Button("Dismiss") { viewModel.clearAlert() }
                 }
-                .padding(.horizontal, 8)
-                .padding(.bottom, 8)
+                .font(.callout)
+                .padding(8)
+                .frame(maxWidth: .infinity)
+                .background(Color.orange.opacity(0.25))
             }
 
-            ScrollView {
-                Text(displayedText)
-                    .font(.system(.body, design: .monospaced))
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            if viewMode == .text {
+                if showingFind {
+                    HStack {
+                        TextField("Find in output", text: $findText)
+                            .textFieldStyle(.roundedBorder)
+                            .onSubmit(findNext)
+                        Button("Next", action: findNext)
+                            .disabled(findText.isEmpty)
+                        Button("Done") { showingFind = false }
+                    }
                     .padding(8)
-                    .textSelection(.enabled)
+                }
+                InteractiveTerminal(view: viewModel.terminalView)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // Hidden shortcut: ⌘F opens the find bar.
+                    .background(
+                        Button("Find") { showingFind = true }
+                            .keyboardShortcut("f", modifiers: .command)
+                            .opacity(0)
+                    )
+            } else {
+                ScrollView {
+                    Text(rawDisplayText)
+                        .font(.system(.body, design: .monospaced))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+                        .textSelection(.enabled)
+                }
+                .background(consoleTheme.background)
+                .foregroundStyle(consoleTheme.foreground)
             }
-            .background(consoleTheme.background)
-            .foregroundStyle(consoleTheme.foreground)
 
             if !macrosViewModel.macros.isEmpty {
                 Divider()
@@ -95,22 +108,24 @@ struct TerminalConsoleView: View {
                 .frame(height: 32)
             }
 
-            Divider()
+            if viewMode == .hex {
+                Divider()
 
-            HStack {
-                Button("Previous Command", systemImage: "chevron.up") { recallHistory(offset: -1) }
-                    .disabled(viewModel.commandHistory.isEmpty)
-                Button("Next Command", systemImage: "chevron.down") { recallHistory(offset: 1) }
-                    .disabled(historyIndex == nil)
-                TextField(viewModel.sendAsHex ? "Send hex, e.g. 41 0D 0A…" : "Send text or command…", text: $input)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(send)
-                Toggle("Hex", isOn: $viewModel.sendAsHex)
-                    .toggleStyle(.checkbox)
-                Button("Send", action: send)
-                    .disabled(viewModel.state != .connected)
+                HStack {
+                    Button("Previous Command", systemImage: "chevron.up") { recallHistory(offset: -1) }
+                        .disabled(viewModel.commandHistory.isEmpty)
+                    Button("Next Command", systemImage: "chevron.down") { recallHistory(offset: 1) }
+                        .disabled(historyIndex == nil)
+                    TextField(viewModel.sendAsHex ? "Send hex, e.g. 41 0D 0A…" : "Send text or command…", text: $input)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit(send)
+                    Toggle("Hex", isOn: $viewModel.sendAsHex)
+                        .toggleStyle(.checkbox)
+                    Button("Send", action: send)
+                        .disabled(viewModel.state != .connected)
+                }
+                .padding(8)
             }
-            .padding(8)
 
             Divider()
 
@@ -118,6 +133,11 @@ struct TerminalConsoleView: View {
                 statusLabel
                 signalIndicators
                 Spacer()
+                if let progress = viewModel.scriptStatus {
+                    Text(progress)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 if let error = viewModel.lastError {
                     Text(error)
                         .font(.caption)
@@ -143,6 +163,15 @@ struct TerminalConsoleView: View {
                 Button("Quick Commands…", systemImage: "bolt") {
                     showingMacros = true
                 }
+                Button("Run Script…", systemImage: "text.badge.checkmark") {
+                    showingScript = true
+                }
+                .disabled(viewModel.state != .connected)
+                Button("Send Break", systemImage: "bolt.horizontal") {
+                    Task { await viewModel.sendBreak() }
+                }
+                .help("Hold the line low for about 300 ms. Routers use this to enter ROM monitor mode.")
+                .disabled(viewModel.state != .connected)
             }
             // Session configuration: things about how the session is set up.
             ToolbarItemGroup {
@@ -160,6 +189,9 @@ struct TerminalConsoleView: View {
         }
         .sheet(isPresented: $showingMacros) {
             MacrosView(viewModel: macrosViewModel)
+        }
+        .sheet(isPresented: $showingScript) {
+            scriptSheet
         }
         .sheet(isPresented: Binding(
             get: { pendingMultilineSend != nil },
@@ -212,6 +244,7 @@ struct TerminalConsoleView: View {
                 configuration: $viewModel.configuration,
                 environment: $viewModel.environment,
                 lineEnding: $viewModel.lineEnding,
+                lineDelayMs: $viewModel.lineDelayMs,
                 localEcho: $viewModel.localEcho,
                 encoding: $viewModel.encoding,
                 terminalType: $viewModel.terminalType,
@@ -228,7 +261,7 @@ struct TerminalConsoleView: View {
             isPresented: $showingCaptureSavePanel,
             document: CaptureFilePlaceholder(),
             contentType: .plainText,
-            defaultFilename: "\(viewModel.device.name)-capture.\(captureFileExtension)"
+            defaultFilename: "\(viewModel.device.name)-\(Self.captureStamp()).\(captureFileExtension)"
         ) { result in
             if case .success(let url) = result {
                 viewModel.startCapture(to: url)
@@ -236,9 +269,48 @@ struct TerminalConsoleView: View {
         }
     }
 
+    private var scriptSheet: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Run Script")
+                .font(.headline)
+            Text("One command per line: send TEXT, expect TEXT [timeout N], wait MS, break. Lines starting with # are comments. The script stops at the first expect that times out.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            TextEditor(text: $scriptText)
+                .font(.system(.body, design: .monospaced))
+                .frame(minHeight: 220)
+                .border(Color.secondary.opacity(0.3))
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { showingScript = false }
+                Button("Run") {
+                    let script = scriptText
+                    showingScript = false
+                    Task { await viewModel.runScript(script) }
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(scriptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding()
+        .frame(width: 520)
+    }
+
+    private func findNext() {
+        guard !findText.isEmpty else { return }
+        _ = viewModel.terminalView.findNext(findText)
+    }
+
+    private static func captureStamp() -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        return formatter.string(from: Date())
+    }
+
     private var captureFileExtension: String {
         switch viewModel.captureFormat {
-        case .plainText: return "txt"
+        case .plainText, .plainTextTimestamped: return "txt"
         case .jsonl: return "jsonl"
         case .binaryRaw: return "bin"
         }
@@ -246,21 +318,6 @@ struct TerminalConsoleView: View {
 
     private var rawDisplayText: String {
         viewMode == .text ? viewModel.lines.joined(separator: "\n") : viewModel.hexDump
-    }
-
-    private var displayedText: String {
-        guard !searchQuery.isEmpty else { return rawDisplayText }
-        let matches = rawDisplayText.components(separatedBy: "\n").filter {
-            $0.localizedCaseInsensitiveContains(searchQuery)
-        }
-        return matches.isEmpty ? "(no matches)" : matches.joined(separator: "\n")
-    }
-
-    private var matchCount: Int {
-        guard !searchQuery.isEmpty else { return 0 }
-        return rawDisplayText.components(separatedBy: "\n").filter {
-            $0.localizedCaseInsensitiveContains(searchQuery)
-        }.count
     }
 
     @ViewBuilder

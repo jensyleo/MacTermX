@@ -29,7 +29,17 @@ struct ContentView: View {
 
                 switch tab {
                 case .ports:
-                    PortListView(viewModel: portList, selection: $portSelection)
+                    PortListView(
+                        viewModel: portList,
+                        selection: $portSelection,
+                        onConnect: { device in
+                            let session = sessionTabs.openPort(device)
+                            if session.state != .connected && session.state != .opening {
+                                Task { await session.connect() }
+                            }
+                        },
+                        onOpen: { device in sessionTabs.openPort(device) }
+                    )
                 case .profiles:
                     ProfileListView(viewModel: profiles, selection: $profileSelection)
                 }

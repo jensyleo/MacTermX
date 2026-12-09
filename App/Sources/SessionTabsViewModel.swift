@@ -21,7 +21,8 @@ final class SessionTabsViewModel: ObservableObject {
         tabs.first { $0.id == activeTabID }
     }
 
-    func openPort(_ device: SerialDevice) {
+    @discardableResult
+    func openPort(_ device: SerialDevice) -> ConnectionViewModel {
         activate(key: device.path, title: device.name) {
             ConnectionViewModel(device: device)
         }
@@ -33,14 +34,16 @@ final class SessionTabsViewModel: ObservableObject {
         }
     }
 
-    private func activate(key: String, title: String, makeViewModel: () -> ConnectionViewModel) {
+    @discardableResult
+    private func activate(key: String, title: String, makeViewModel: () -> ConnectionViewModel) -> ConnectionViewModel {
         if let existing = tabs.first(where: { $0.key == key }) {
             activeTabID = existing.id
-            return
+            return existing.connectionViewModel
         }
         let tab = SessionTab(key: key, title: title, connectionViewModel: makeViewModel())
         tabs.append(tab)
         activeTabID = tab.id
+        return tab.connectionViewModel
     }
 
     /// `true` if closing this tab needs confirmation first — an active

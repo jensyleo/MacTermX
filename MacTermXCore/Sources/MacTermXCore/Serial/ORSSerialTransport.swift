@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 @preconcurrency import ORSSerial
 
@@ -68,11 +69,32 @@ public final class ORSSerialTransport: NSObject, SerialTransport, @unchecked Sen
     public func close() async {
         port?.close()
     }
+
+    /// Sends a BREAK condition (line held low) for `duration` seconds.
+    /// ORSSerialPort has no BREAK API, so this opens a second descriptor on
+    /// the same tty and uses TIOCSBRK/TIOCCBRK on it. BREAK is a line
+    /// state, so it does not matter which descriptor raises it.
+    public func sendBreak(duration: TimeInterval = 0.3) async throws {
+        guard let port, port.isOpen else {
+            throw SerialTransportError.notOpen
+        }
+        let fd = Darwin.open(port.path, O_RDWR | O_NOCTTY | O_NONBLOCK)
+        guard fd >= 0 else {
+            throw SerialTransportError.breakFailed(String(cString: strerror(errno)))
+        }
+        defer { Darwin.close(fd) }
+        guard ioctl(fd, TIOCSBRK) == 0 else {
+            throw SerialTransportError.breakFailed(String(cString: strerror(errno)))
+        }
+        try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
+        _ = ioctl(fd, TIOCCBRK)
+    }
 }
 
 public enum SerialTransportError: Error {
     case noPortSelected
     case notOpen
+    case breakFailed(String)
 }
 
 extension ORSSerialTransport: ORSSerialPortDelegate {

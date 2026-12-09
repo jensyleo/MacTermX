@@ -9,6 +9,7 @@ struct PortSettingsView: View {
     @Binding var configuration: SerialConfiguration
     @Binding var environment: SerialProfile.Environment
     @Binding var lineEnding: LineEnding
+    @Binding var lineDelayMs: Int
     @Binding var localEcho: Bool
     @Binding var encoding: TextEncodingKind
     @Binding var terminalType: TerminalTypeKind
@@ -113,6 +114,8 @@ struct PortSettingsView: View {
                         Text(ending.label).tag(ending)
                     }
                 }
+                Stepper("Delay Between Lines: \(lineDelayMs) ms", value: $lineDelayMs, in: 0...5000, step: 50)
+                    .help("Pause between lines when you send a multi-line block. Use it for devices that drop characters when they receive too much at once.")
                 Toggle("Local Echo", isOn: $localEcho)
                     .help("Show what you type in the console, in addition to sending it to the device.")
                 Picker("Terminal Type", selection: $terminalType) {
@@ -132,6 +135,7 @@ struct PortSettingsView: View {
             Section("Capture") {
                 Picker("Format", selection: $captureFormat) {
                     Text("Plain Text").tag(CaptureFormat.plainText)
+                    Text("Plain Text, timestamped lines").tag(CaptureFormat.plainTextTimestamped)
                     Text("JSONL (timestamped)").tag(CaptureFormat.jsonl)
                     Text("Binary (raw)").tag(CaptureFormat.binaryRaw)
                 }

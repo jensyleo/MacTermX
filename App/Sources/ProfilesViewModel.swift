@@ -28,6 +28,14 @@ final class ProfilesViewModel: ObservableObject {
         reload()
     }
 
+    /// Puts the profile in a folder (its first group tag); an empty name removes it.
+    func setFolder(_ profile: SerialProfile, folder: String) {
+        var updated = profile
+        let trimmed = folder.trimmingCharacters(in: .whitespacesAndNewlines)
+        updated.groupTags = trimmed.isEmpty ? [] : [trimmed]
+        save(updated)
+    }
+
     func duplicate(_ profile: SerialProfile) {
         var copy = profile
         copy.id = UUID()

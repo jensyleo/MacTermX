@@ -7,8 +7,8 @@ options:
 
 settings:
   base:
-    MARKETING_VERSION: "0.1.2"
-    CURRENT_PROJECT_VERSION: "3"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "4"
     MACTERMX_COPYRIGHT: "© 2026 Jensy Leonardo Martínez Cruz. GPLv3."
     # Ad-hoc signing ("Sign to Run Locally") — real ad-hoc, not linker-signed.
     CODE_SIGN_IDENTITY: "-"

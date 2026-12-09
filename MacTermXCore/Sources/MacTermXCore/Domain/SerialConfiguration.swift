@@ -11,7 +11,7 @@ public struct SerialConfiguration: Sendable, Equatable, Hashable, Codable {
     public var flowControl: FlowControl
 
     public init(
-        baudRate: Int = 115_200,
+        baudRate: Int = 9_600,
         dataBits: Int = 8,
         stopBits: Int = 1,
         parity: Parity = .none,

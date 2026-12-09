@@ -11,6 +11,8 @@ public enum CaptureFormat: String, Sendable, CaseIterable, Codable {
     /// Raw bytes, no framing at all — for a capture meant to be replayed
     /// bit-for-bit rather than read.
     case binaryRaw = "binary"
+    /// Plain text with a `[HH:mm:ss.SSS]` prefix on every received line.
+    case plainTextTimestamped = "txt-timestamped"
 }
 
 /// Records received serial data to a file while capture is active —
@@ -24,6 +26,13 @@ public final class CaptureLogger {
     public private(set) var destination: URL?
     public private(set) var format: CaptureFormat = .plainText
     public private(set) var lastHash: String?
+    /// Whether the next byte starts a new line (for timestamped capture).
+    private var atLineStart = true
+    private static let timeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm:ss.SSS"
+        return formatter
+    }()
 
     public init() {}
 
@@ -37,6 +46,7 @@ public final class CaptureLogger {
         self.format = format
         hasher = SHA256()
         lastHash = nil
+        atLineStart = true
     }
 
     /// Appends one chunk of received data, framed per the active format.
@@ -46,6 +56,8 @@ public final class CaptureLogger {
         switch format {
         case .plainText, .binaryRaw:
             framed = data
+        case .plainTextTimestamped:
+            framed = timestamped(data, at: timestamp)
         case .jsonl:
             let record: [String: Any] = [
                 "timestamp": ISO8601DateFormatter().string(from: timestamp),
@@ -57,6 +69,21 @@ public final class CaptureLogger {
         }
         try? handle.write(contentsOf: framed)
         hasher.update(data: framed)
+    }
+
+    /// Adds `[time] ` at the start of every line, carrying line state
+    /// across chunks so a line split between reads gets one prefix.
+    private func timestamped(_ data: Data, at timestamp: Date) -> Data {
+        var out = Data()
+        let stamp = Data("[\(Self.timeFormatter.string(from: timestamp))] ".utf8)
+        for byte in data {
+            if atLineStart && byte != 0x0A {
+                out.append(stamp)
+            }
+            out.append(byte)
+            atLineStart = byte == 0x0A
+        }
+        return out
     }
 
     /// Stops the capture, writes a `<file>.sha256` sidecar with the hash

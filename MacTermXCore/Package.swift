@@ -14,7 +14,7 @@
 // GNU General Public License for more details.
 //
 // Dependencies below (ORSSerialPort, SwiftTerm) are MIT-licensed — see
-// NOTICE.md for why, and for the plan to replace them with GPL-native
+// the README (Third-Party Licenses) for why, and for the plan to replace them with GPL-native
 // code if that ever becomes realistic.
 
 import PackageDescription

@@ -24,3 +24,7 @@ TODO.md
 *.pem
 *.key
 credentials.json
+
+# Build artifacts: released via GitHub Releases, never committed
+*.zip
+*.dmg

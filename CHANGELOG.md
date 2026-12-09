@@ -2,6 +2,43 @@
 
 All notable changes to MacTermX are documented in this file.
 
+## [1.0.0] - 2026-12-08
+
+First stable release. Tested against a real HP ProCurve switch over a
+USB-to-RS-232 adapter.
+
+### Added
+
+- Double-click a port to connect; right-click for a context menu.
+- Searchable in-app help window (⌘?).
+- Send BREAK from the toolbar.
+- Configurable line-send delay (0–5000 ms).
+- Alert words: a banner and sound when a word arrives, with a built-in
+  recommended list (login prompts, severity keywords, link and restart
+  events, security refusals, hardware heat and power faults). Restore it
+  from Settings → Terminal Helpers.
+- Keyword highlight in the terminal.
+- Expect-style script runner (`send`, `expect`, `wait`, `break`).
+- Find bar (⌘F) in the console.
+- Auto-reconnect when a connected port returns (off by default).
+- Profile folders.
+- Timestamped plain-text capture, and an auto-generated capture file name.
+- Pager sync: sends `terminal length` at the device prompt so long output
+  is not cut off by the device's pager.
+- Terminal text settings: font family, size, text and background colors.
+- Uninstall MacTermX… in the Help menu. It moves the app to the Trash and
+  keeps saved profiles and macros.
+- `.dmg` and `.zip` release builds.
+
+### Changed
+
+- Release and distribution docs folded into the README. Contributing,
+  Code of Conduct, and third-party license notices are now README sections.
+
+### Fixed
+
+- Terminal font no longer scales with the window; the grid resizes to fit.
+
 ## [0.1.2] - 2026-11-13
 
 ### Fixed — app icon not showing
